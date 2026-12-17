@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 (2026-12-17)
+
+### Characters
+
+- Characters form out of particles when they load, and new outfit pieces do too. Can be turned off in Settings.
+
+### Fixes
+
+- New look for the update popup, with the full release notes split into sections.
+- Characters list the face and lip-sync clips of the face they share, like wd200GM for Walter and Rebecca's for Sarita.
+
 ## 1.5.0 (2026-11-12)
 
 ### Home

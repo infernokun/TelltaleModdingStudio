@@ -73,6 +73,28 @@ public class GameCatalogIntegrationTests
     }
 
     [InstallFact(DefinitiveSeries)]
+    public async Task DefinitiveSeries_SharedFaceRigClips_AreListedForTheCharacter()
+    {
+        using var catalog = await Open(DefinitiveSeries);
+
+        // Walter's face bones are named wd200GM_*, and his .prop picks Carlos's phoneme table.
+        var walter = catalog.Characters.Single(c => c.Id == "sk54_walter");
+        Assert.Equal(new[] { "wd200GM", "carlos" }, catalog.FaceRigsFor(walter), StringComparer.OrdinalIgnoreCase);
+        var walterClips = catalog.AnimationsFor(walter);
+        Assert.Contains(walterClips, a => a.File.Name == "wd200GM_face_blink.anm" && a.NamedForCharacter);
+        Assert.DoesNotContain(walterClips, a => a.File.Name.StartsWith("rebecca_", StringComparison.OrdinalIgnoreCase));
+
+        // Sarita uses Rebecca's face.
+        var sarita = catalog.Characters.Single(c => c.Id == "sk55_sarita");
+        Assert.Equal(new[] { "rebecca" }, catalog.FaceRigsFor(sarita), StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(catalog.AnimationsFor(sarita), a => a.File.Name.StartsWith("rebecca_phoneme_", StringComparison.OrdinalIgnoreCase) && a.NamedForCharacter);
+
+        // A character's own clips still come first.
+        var rebecca = catalog.AnimationsFor(catalog.Characters.Single(c => c.Id == "sk55_rebecca"));
+        Assert.Equal(rebecca.Count, rebecca.Select(a => a.File.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [InstallFact(DefinitiveSeries)]
     public async Task DefinitiveSeries_PatchArchivesOverrideEpisodes_AndTexturesResolveBySymbol()
     {
         using var catalog = await Open(DefinitiveSeries);

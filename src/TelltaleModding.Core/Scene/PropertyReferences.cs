@@ -62,6 +62,22 @@ public static class PropertyReferences
         return clips;
     }
 
+    /// <summary>
+    /// The name the phoneme clips of a <c>.ptable</c> start with, the part before
+    /// <c>_phoneme_</c>. Often another character's, like <c>rebecca</c> for Sarita. Null when none.
+    /// </summary>
+    public static string? PhonemeClipPrefix(byte[] table, Func<ulong, string?> nameOf) =>
+        PhonemeClips(table, PhonemePoses.Phonemes, nameOf).Values
+            .Select(PhonemeClipPrefix)
+            .FirstOrDefault(p => p is not null);
+
+    /// <summary>The part of a phoneme clip name before <c>_phoneme_</c>, or null.</summary>
+    public static string? PhonemeClipPrefix(string clip)
+    {
+        int at = clip.IndexOf("_phoneme_", StringComparison.OrdinalIgnoreCase);
+        return at > 0 ? clip[..at] : null;
+    }
+
     private static string? FindIn(byte[] data, ulong key, Func<ulong, string?> nameOf, string[] extensions)
     {
         var span = data.AsSpan();

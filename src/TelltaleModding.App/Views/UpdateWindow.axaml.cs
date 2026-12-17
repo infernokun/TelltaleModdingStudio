@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using TelltaleModding.App.ViewModels;
 
@@ -26,4 +27,16 @@ public partial class UpdateWindow : Window
     private void OnSkip(object? sender, RoutedEventArgs e) => Close(UpdateChoice.Skip);
 
     private void OnLater(object? sender, RoutedEventArgs e) => Close(UpdateChoice.Later);
+
+    private void OnReleaseNotes(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is UpdatePrompt prompt)
+            UpdatesViewModel.OpenInBrowser(prompt.Release.PageUrl);
+    }
+
+    private void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            BeginMoveDrag(e);
+    }
 }

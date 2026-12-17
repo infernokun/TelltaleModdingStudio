@@ -188,6 +188,13 @@
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1" IsChecked="{Binding Preferences.ShowSkeleton}" OnContent="" OffContent="" />
                     </Grid>
+                    <Grid Classes="row" ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Classes="label" Text="Particle effect on characters" />
+                            <TextBlock Classes="hint" Text="Characters form out of glowing particles when they load." />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding Preferences.RevealCharacters}" OnContent="" OffContent="" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

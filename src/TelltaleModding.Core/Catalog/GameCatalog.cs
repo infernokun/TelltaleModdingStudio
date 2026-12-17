@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using TelltaleModding.Core.Archives;
+using TelltaleModding.Core.Export;
 using TelltaleModding.Core.Meshes;
 using TelltaleModding.Core.Meta;
+using TelltaleModding.Core.Scene;
 
 namespace TelltaleModding.Core.Catalog;
 
@@ -26,6 +28,9 @@ public sealed class GameCatalog : IDisposable
     private Dictionary<ulong, ArchiveEntryRef> _bySymbol = new();
     private Dictionary<string, List<ArchiveEntryRef>> _animationsByFamily = new(StringComparer.OrdinalIgnoreCase);
     private List<ArchiveEntryRef> _unprefixedAnimations = new();
+    // Unprefixed clips by the name they start with, the part before the first '_'.
+    private Dictionary<string, List<ArchiveEntryRef>> _unprefixedByToken = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _faceRigs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lazy<Dictionary<string, ArchiveEntryRef[]>> _animationCopies;
     private volatile bool _disposed;
 
@@ -133,8 +138,8 @@ public sealed class GameCatalog : IDisposable
     public ArchiveEntryRef? FindBySymbol(ulong symbol) => _bySymbol.GetValueOrDefault(symbol);
 
     /// <summary>
-    /// Animation clips for a character: clips named for the character first, then the rest of
-    /// the skeleton family. Matching is by name only.
+    /// Animation clips for a character: clips named for the character first, then clips named
+    /// for its face rig (see <see cref="FaceRigsFor"/>), then the rest of the skeleton family.
     /// </summary>
     public IReadOnlyList<AnimationEntry> AnimationsFor(CharacterEntry character)
     {
@@ -183,16 +188,90 @@ public sealed class GameCatalog : IDisposable
                 weak.Add(new AnimationEntry(entry, stem, true));
         }
 
+        // Clips named for a face rig the character shares, like wd200GM for Walter.
+        var rig = new List<AnimationEntry>();
+        var listed = strong.Concat(weak).Select(a => a.File.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var rigName in FaceRigsFor(character))
+        {
+            foreach (var entry in _unprefixedByToken.GetValueOrDefault(rigName) ?? new List<ArchiveEntryRef>())
+            {
+                if (listed.Add(entry.Name))
+                    rig.Add(new AnimationEntry(entry, Path.GetFileNameWithoutExtension(entry.Name), true));
+            }
+        }
+
         Comparison<AnimationEntry> byName = (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.DisplayName, b.DisplayName);
         strong.Sort(byName);
         weak.Sort(byName);
+        rig.Sort(byName);
         strong.AddRange(weak);
+        strong.AddRange(rig);
         strong.AddRange(mentions);
         strong.AddRange(others);
         return strong;
 
         static bool StartsWithWord(string stem, string token) =>
             stem.Length > token.Length && stem.StartsWith(token, StringComparison.OrdinalIgnoreCase) && stem[token.Length] == '_';
+    }
+
+    /// <summary>
+    /// Face rigs whose clips fit a character. Characters often share another character's face:
+    /// Walter's face bones are named wd200GM_browOuter_L and so on, and Sarita's .prop picks
+    /// Rebecca's phoneme table. Only rigs with clips count. Cached per character.
+    /// </summary>
+    public IReadOnlyList<string> FaceRigsFor(CharacterEntry character)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        return _faceRigs.GetOrAdd(character.Id, _ => FindFaceRigs(character));
+    }
+
+    // A rig names its whole face (34 bones in the Definitive Series). Body bones come in pairs.
+    private const int MinFaceRigBones = 8;
+
+    private IReadOnlyList<string> FindFaceRigs(CharacterEntry character)
+    {
+        var rigs = new List<string>();
+        void Add(string? name)
+        {
+            if (!string.IsNullOrEmpty(name) && _unprefixedByToken.ContainsKey(name) &&
+                !rigs.Contains(name, StringComparer.OrdinalIgnoreCase))
+                rigs.Add(name);
+        }
+
+        string? NameOf(ulong symbol) => FindBySymbol(symbol)?.Name;
+        byte[]? ReadNamed(string name) => Find(name) is { } entry ? Read(entry) : null;
+        try
+        {
+            // The rig's name starts the face bone names.
+            if (character.Skeleton is { } file && SkeletonFile.TryLoad(Read(file), out var skeleton, out _))
+            {
+                var prefixes = skeleton!.Bones
+                    .Select(b => BoneNames.TryGet(b.JointSymbol))
+                    .Where(n => n is not null && n.IndexOf('_') > 0)
+                    .GroupBy(n => FirstToken(n!), StringComparer.OrdinalIgnoreCase)
+                    .Where(g => g.Count() >= MinFaceRigBones)
+                    .OrderByDescending(g => g.Count());
+                foreach (var group in prefixes)
+                    Add(group.Key);
+            }
+            // The phoneme table names the rig's lip-sync clips.
+            if (ReadNamed(character.Id + ".prop") is { } prop &&
+                PropertyReferences.Find(prop, PropertyReferences.PhonemeTable, NameOf, ReadNamed, ".ptable") is { } table &&
+                ReadNamed(table) is { } tableBytes)
+                Add(PropertyReferences.PhonemeClipPrefix(tableBytes, NameOf));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException)
+        {
+            // Unreadable skeleton or prop: no shared rig.
+        }
+        return rigs;
+    }
+
+    // The part of a name before the first '_'.
+    private static string FirstToken(string name)
+    {
+        int at = name.IndexOf('_');
+        return at > 0 ? name[..at] : name;
     }
 
     /// <summary>True when <paramref name="token"/> starts one of the clip name's '_' segments as a whole word.</summary>
@@ -472,7 +551,11 @@ public sealed class GameCatalog : IDisposable
         _bySymbol = bySymbol;
         _animationsByFamily = anmByFamily;
         _unprefixedAnimations = unprefixed;
+        _unprefixedByToken = unprefixed
+            .GroupBy(e => FirstToken(Path.GetFileNameWithoutExtension(e.Name)), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         _animationFamilies.Clear();
+        _faceRigs.Clear();
     }
 
     /// <summary>A skeleton family's clips with display names, sorted once on first use.</summary>

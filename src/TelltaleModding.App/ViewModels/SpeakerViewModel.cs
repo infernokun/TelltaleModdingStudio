@@ -430,8 +430,7 @@ public sealed partial class SpeakerViewModel : ViewModelBase
             string? prefix = null;
             if (PropertyReferences.Find(prop, PropertyReferences.PhonemeTable, NameOf, Read, ".ptable") is { } tableName &&
                 Read(tableName) is { } table)
-                prefix = PropertyReferences.PhonemeClips(table, PhonemePoses.Phonemes, NameOf).Values
-                    .Select(PhonemeClipPrefix).FirstOrDefault(p => p is not null);
+                prefix = PropertyReferences.PhonemeClipPrefix(table, NameOf);
             return new PropReferenceSet(idle, face, prefix);
 
             // An animation, or a chore's longest non-additive animation.
@@ -455,13 +454,6 @@ public sealed partial class SpeakerViewModel : ViewModelBase
         {
             return new PropReferenceSet(null, null, null);
         }
-    }
-
-    // The part of a phoneme clip name before "_phoneme_".
-    private static string? PhonemeClipPrefix(string clip)
-    {
-        int at = clip.IndexOf("_phoneme_", StringComparison.OrdinalIgnoreCase);
-        return at > 0 ? clip[..at] : null;
     }
 
     // The first direction tag the character has working mouth poses for.

@@ -51,6 +51,9 @@ public sealed partial class UserPreferences : ObservableObject
     /// <summary>Show the skeleton overlay in the Characters viewport by default.</summary>
     [ObservableProperty] private bool _showSkeleton;
 
+    /// <summary>Characters form out of glowing particles when they load.</summary>
+    [ObservableProperty] private bool _revealCharacters = true;
+
     // ---- Animation --------------------------------------------------------------
 
     /// <summary>Clips loop when they reach the end.</summary>

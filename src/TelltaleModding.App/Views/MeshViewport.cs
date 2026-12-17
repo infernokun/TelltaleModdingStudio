@@ -12,7 +12,7 @@ using TelltaleModding.Core.Textures;
 namespace TelltaleModding.App.Views;
 
 /// <summary>Orbit-camera 3D preview of a decoded mesh, in studio lighting or the game's own look.</summary>
-public class MeshViewport : OpenGlControlBase
+public partial class MeshViewport : OpenGlControlBase
 {
     // GL constants we use.
     private const int GL_ARRAY_BUFFER = 0x8892, GL_ELEMENT_ARRAY_BUFFER = 0x8893,
@@ -410,6 +410,7 @@ public class MeshViewport : OpenGlControlBase
     {
         keepCamera &= _hasMesh;
         _hasMesh = true;
+        StopReveal();
         var v = new float[geometry.Positions.Length * VertexFloats];
         for (int i = 0; i < geometry.Positions.Length; i++)
         {
@@ -431,6 +432,7 @@ public class MeshViewport : OpenGlControlBase
         }
 
         _pendingVertices = v;
+        _previous = CurrentSurface();
         _restPositions = geometry.Positions;
         _restNormals = geometry.Normals;
         ResetSkinning();
@@ -596,6 +598,7 @@ public class MeshViewport : OpenGlControlBase
     /// <summary>Removes the mesh.</summary>
     public void Clear()
     {
+        StopReveal();
         _restPositions = null;
         _restNormals = null;
         ResetSkinning();
@@ -747,6 +750,7 @@ public class MeshViewport : OpenGlControlBase
             _lineProgram = 0; // no skeleton overlay
         }
         _postVao = gl.GenVertexArray();
+        InitParticles(gl);
         _glReady = true;
     }
 
@@ -765,6 +769,7 @@ public class MeshViewport : OpenGlControlBase
         if (_boneTex != 0)
             gl.DeleteTexture(_boneTex);
         _boneTex = 0;
+        DeleteParticles(gl);
         gl.DeleteVertexArray(_vao);
         gl.DeleteVertexArray(_postVao);
         DeleteTextures(gl);
@@ -894,6 +899,7 @@ public class MeshViewport : OpenGlControlBase
         }
         if (_showSkeleton)
             DrawSkeleton(gl, camera, (float)scaling);
+        DrawParticles(gl, camera, height);
     }
 
     // Bones as lines and joints as dots, drawn on top.
@@ -1282,6 +1288,9 @@ public class MeshViewport : OpenGlControlBase
         x.Uniform3f(p.InkFade, studio ? s.InkFadeNear : s.InkSceneFadeNear, studio ? s.InkFadeFar : s.InkSceneFadeFar, s.LineArtStrength);
         x.Uniform3f(p.Grade, s.Saturation, s.Contrast, 0f);
         _styleLine = s.OutlineColor;
+        float reveal = MeshReveal;
+        float revealNoise = 1f / Math.Max(1e-4f, _radius * 0.035f);
+        x.Uniform4f(p.Reveal, _revealBatches is null ? reveal : 1f, _revealBottom, _revealHeight, revealNoise);
 
         x.BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         gl.Enable(GL_BLEND);
@@ -1298,6 +1307,8 @@ public class MeshViewport : OpenGlControlBase
             void DrawBatch(int b)
             {
                 Bind(gl, p, _draws[b]);
+                if (_revealBatches is not null)
+                    x.Uniform4f(p.Reveal, BatchReveal(b, reveal), _revealBottom, _revealHeight, revealNoise);
                 gl.DrawElements(GL_TRIANGLES, _batches[b].PrimitiveCount * 3, GL_UNSIGNED_INT,
                     new IntPtr(_batches[b].StartIndex * sizeof(int)));
             }
@@ -1331,7 +1342,7 @@ public class MeshViewport : OpenGlControlBase
         }
         gl.Disable(GL_BLEND);
 
-        if (game && s.HullOutline && _hull is not null)
+        if (game && s.HullOutline && _hull is not null && (reveal >= 1f || _revealBatches is not null))
             DrawHull(gl, camera);
         gl.BindVertexArray(0);
     }
@@ -1370,6 +1381,8 @@ public class MeshViewport : OpenGlControlBase
             // Skip cut-outs, they would outline their quads.
             if (_batchVisible is { } shown && b < shown.Length && !shown[b] || _draws[b].HasAlpha)
                 continue;
+            if (BatchReveal(b, MeshReveal) < 1f)
+                continue;   // still forming
             var line = _draws[b].Outline ?? color;
             if (line != current)
             {
@@ -1483,7 +1496,7 @@ public class MeshViewport : OpenGlControlBase
             Tint, SpecColor, SpecPower, LightCount, LightPos, LightDir, LightColor, LightCone, AmbientSky, AmbientGround,
             Exposure, Bands, BandLevels, BandCount, BandShape, LightModel, ShadowTint, Rim, InkParams, InkColor, InkFade, Grade,
             Lightmap, HasLightmap, LightmapScale, InkAmbient, InkKeyWrap, Skinned, Bones, Emissive, EmissiveColor, SelfLit,
-            LineColor;
+            LineColor, Reveal;
 
         public SceneProgram(GlInterface gl, int id)
         {
@@ -1504,7 +1517,7 @@ public class MeshViewport : OpenGlControlBase
             Lightmap = U("uLightmap"); HasLightmap = U("uHasLightmap"); LightmapScale = U("uLightmapScale");
             Skinned = U("uSkinned"); Bones = U("uBones");
             Emissive = U("uEmissive"); EmissiveColor = U("uEmissiveColor"); SelfLit = U("uSelfLit");
-            LineColor = U("uLineColor");
+            LineColor = U("uLineColor"); Reveal = U("uReveal");
         }
     }
 

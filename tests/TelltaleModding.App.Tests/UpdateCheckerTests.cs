@@ -154,14 +154,12 @@ public class UpdateCheckerTests
     }
 
     [Fact]
-    public void Notes_are_shortened_to_plain_text()
+    public void Notes_are_split_by_heading()
     {
-        var notes = UpdateChecker.SummarizeNotes(UpdateChecker.ParseRelease(ReleaseJson())!.Notes);
-        Assert.Equal("What's new\n\n- Scenes open twice as fast\n- Fixed a crash in Dialogue", notes);
-
-        var longNotes = UpdateChecker.SummarizeNotes(string.Join(" ", Enumerable.Repeat("word", 400)), 100);
-        Assert.True(longNotes.Length <= 101);
-        Assert.EndsWith("word…", longNotes);
+        var section = Assert.Single(UpdateChecker.ParseNotes(UpdateChecker.ParseRelease(ReleaseJson())!.Notes));
+        Assert.Equal("What's new", section.Title);
+        Assert.Equal(2, section.Count);
+        Assert.Equal("Scenes", section.Lines[0].Lead);
     }
 
     // ---- Downloads ----------------------------------------------------------------------
@@ -304,7 +302,7 @@ public class UpdateCheckerTests
         Assert.Equal("1.3.0", prompt.NewVersion);
         Assert.Equal("1.2.0", prompt.CurrentVersion);
         Assert.Equal("Faster scenes", prompt.Title);
-        Assert.StartsWith("What's new", prompt.Notes);
+        Assert.Equal("What's new", prompt.Sections[0].Title);
         Assert.Equal("Version 1.3.0 is available", h.Updates.CheckStatus);
     }
 
@@ -421,7 +419,7 @@ public class UpdateCheckerTests
         var release = UpdateChecker.ParseRelease(ReleaseJson())!;
         var window = new UpdateWindow(new UpdatePrompt(release, "1.2.0"));
         window.Show();
-        Assert.Equal("Version 1.3.0 is available", ((UpdatePrompt)window.DataContext!).Heading);
+        Assert.Equal("1.3.0", ((UpdatePrompt)window.DataContext!).NewVersion);
         Directory.CreateDirectory(UiTests.ShotsFolder);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var frame = window.CaptureRenderedFrame();

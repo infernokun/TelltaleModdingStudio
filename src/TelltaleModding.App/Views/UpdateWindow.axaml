@@ -1,36 +1,163 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:TelltaleModding.App.ViewModels"
+        xmlns:svc="clr-namespace:TelltaleModding.App.Services"
         x:Class="TelltaleModding.App.Views.UpdateWindow"
         x:DataType="vm:UpdatePrompt"
         Title="Update available"
         Icon="/Assets/app.ico"
-        Width="480" SizeToContent="Height"
+        Width="620" SizeToContent="Height"
         CanResize="False" ShowInTaskbar="False"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Surface}"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1">
 
-    <Border Background="{StaticResource Surface}" Padding="24,20,24,18">
-        <StackPanel Spacing="14">
-            <StackPanel Spacing="4">
-                <TextBlock Classes="h2" Text="{Binding Heading}" />
-                <TextBlock Classes="muted" Text="{Binding VersionLine}" />
-            </StackPanel>
+    <Window.Styles>
+        <Style Selector="TextBlock.kicker">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LetterSpacing" Value="1.2" />
+            <Setter Property="Foreground" Value="{StaticResource Accent}" />
+        </Style>
+        <Style Selector="Border.count">
+            <Setter Property="Background" Value="{StaticResource Card}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="Padding" Value="6,1" />
+        </Style>
 
-            <Border Classes="card" Padding="14,12">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
-                    <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasNotes}">
-                        <TextBlock Text="{Binding Notes}" Classes="muted" TextWrapping="Wrap" LineHeight="18" />
-                    </ScrollViewer>
-                </StackPanel>
+        <!-- Note lines: bullets, sub bullets and plain text -->
+        <Style Selector="Panel.line Ellipse.dot">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="Fill" Value="{StaticResource Faint}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="6,8,0,0" />
+        </Style>
+        <Style Selector="Panel.line TextBlock.body">
+            <Setter Property="Margin" Value="18,0,0,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+        </Style>
+        <Style Selector="Panel.line.sub">
+            <Setter Property="Margin" Value="18,0,0,0" />
+        </Style>
+        <Style Selector="Panel.line.sub Ellipse.dot">
+            <Setter Property="Fill" Value="Transparent" />
+            <Setter Property="Stroke" Value="{StaticResource Faint}" />
+            <Setter Property="StrokeThickness" Value="1" />
+        </Style>
+        <Style Selector="Panel.line.sub TextBlock.body">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="18" />
+        </Style>
+        <Style Selector="Panel.line.text Ellipse.dot">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Panel.line.text TextBlock.body">
+            <Setter Property="Margin" Value="0" />
+        </Style>
+    </Window.Styles>
+
+    <Border BorderBrush="{StaticResource Line}" BorderThickness="1">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+
+            <!-- Header, which also moves the window -->
+            <Border Background="Transparent" Padding="26,18,14,18" BorderBrush="{StaticResource Line}"
+                    BorderThickness="0,0,0,1" PointerPressed="OnHeaderPressed">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconSparkle}" Width="13" Height="13" Foreground="{StaticResource Accent}" />
+                        <TextBlock Classes="kicker" Text="WHAT'S NEW" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Classes="count" Padding="9,3" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding CurrentVersion}" FontSize="11" Foreground="{StaticResource Faint}"
+                                           TextDecorations="Strikethrough" />
+                                <TextBlock Text="→" FontSize="11" Foreground="{StaticResource Faint}" />
+                                <TextBlock Text="{Binding NewVersion}" FontSize="11" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="icon" Width="28" Height="28" Click="OnLater" IsCancel="True"
+                                ToolTip.Tip="Later" AutomationProperties.Name="Close">
+                            <PathIcon Data="{StaticResource IconClose}" Width="13" Height="13" Foreground="{StaticResource Muted}" />
+                        </Button>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Title}" FontSize="22" FontWeight="Bold"
+                               TextWrapping="Wrap" Margin="0,10,12,0" />
+                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted" Text="A new version is ready to download."
+                               Margin="0,4,0,0" />
+                </Grid>
             </Border>
 
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,4,0,0">
-                <Button Name="SkipButton" Classes="ghost" Content="Skip this version" Click="OnSkip"
-                        ToolTip.Tip="Don't mention this version again when the app starts" />
-                <Button Grid.Column="2" Name="LaterButton" Content="Later" Margin="0,0,8,0" Click="OnLater" IsCancel="True" />
-                <Button Grid.Column="3" Name="DownloadButton" Classes="primary" Content="Download" Click="OnDownload" IsDefault="True" />
-            </Grid>
-        </StackPanel>
+            <!-- Notes -->
+            <ScrollViewer Grid.Row="1" MaxHeight="440" HorizontalScrollBarVisibility="Disabled"
+                          IsVisible="{Binding HasNotes}">
+                <ItemsControl ItemsSource="{Binding Sections}" Margin="26,4,26,20">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:NoteSection">
+                            <StackPanel Spacing="8" Margin="0,16,0,0">
+                                <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding HasTitle}">
+                                    <PathIcon Data="{Binding Title, Converter={x:Static vm:Converters.NoteIcon}}"
+                                              Width="14" Height="14" Foreground="{StaticResource Muted}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title, Converter={x:Static vm:Converters.Upper}}"
+                                               FontSize="12" FontWeight="Bold" LetterSpacing="1" Margin="10,0,0,0"
+                                               VerticalAlignment="Center" />
+                                    <Border Grid.Column="2" Classes="count" IsVisible="{Binding HasCount}">
+                                        <TextBlock Text="{Binding Count}" FontSize="10" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Lines}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="5" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:NoteLine">
+                                            <Panel Classes="line" Classes.sub="{Binding IsSub}" Classes.text="{Binding IsText}">
+                                                <Ellipse Classes="dot" />
+                                                <!-- Runs on one line, or the space between them shows -->
+                                                <TextBlock Classes="body"><Run Text="{Binding LeadText}" FontWeight="SemiBold" Foreground="{StaticResource Text}" /><Run Text="{Binding Text}" /></TextBlock>
+                                            </Panel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Buttons -->
+            <Border Grid.Row="2" Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="0,1,0,0" Padding="16,12">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Button Name="SkipButton" Classes="ghost" Content="Skip this version" Click="OnSkip"
+                            Foreground="{StaticResource Muted}"
+                            ToolTip.Tip="Don't mention this version again when the app starts" />
+                    <Button Grid.Column="2" Name="NotesButton" Margin="0,0,8,0" Click="OnReleaseNotes"
+                            ToolTip.Tip="Open the release page on GitHub">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <PathIcon Data="{StaticResource IconOpenExternal}" Width="13" Height="13" />
+                            <TextBlock Text="Full release notes" />
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="3" Name="DownloadButton" Classes="primary" Content="Download"
+                            Click="OnDownload" IsDefault="True" />
+                </Grid>
+            </Border>
+        </Grid>
     </Border>
 </Window>

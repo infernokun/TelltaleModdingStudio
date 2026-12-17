@@ -138,7 +138,8 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     private static string VersionText(ReleaseInfo release) =>
         release.Version is { } v ? UpdateChecker.FormatVersion(v) : release.Tag;
 
-    private static void OpenInBrowser(string url)
+    /// <summary>Opens a link in the default browser.</summary>
+    public static void OpenInBrowser(string url)
     {
         try
         {
@@ -158,7 +159,7 @@ public sealed class UpdatePrompt
         Release = release;
         NewVersion = release.Version is { } v ? UpdateChecker.FormatVersion(v) : release.Tag;
         CurrentVersion = currentVersion;
-        Notes = UpdateChecker.SummarizeNotes(release.Notes);
+        Sections = UpdateChecker.ParseNotes(release.Notes);
     }
 
     public ReleaseInfo Release { get; }
@@ -167,14 +168,10 @@ public sealed class UpdatePrompt
 
     public string CurrentVersion { get; }
 
-    public string Heading => $"Version {NewVersion} is available";
-
-    public string VersionLine => $"You have version {CurrentVersion}.";
-
     public string Title => Release.Title;
 
-    /// <summary>The start of the release notes, as plain text.</summary>
-    public string Notes { get; }
+    /// <summary>The release notes, by heading.</summary>
+    public IReadOnlyList<NoteSection> Sections { get; }
 
-    public bool HasNotes => Notes.Length > 0;
+    public bool HasNotes => Sections.Count > 0;
 }

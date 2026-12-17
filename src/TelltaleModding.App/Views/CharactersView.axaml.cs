@@ -55,6 +55,9 @@ public partial class CharactersView : UserControl
         if (model.Skeleton is { } skeleton)
             Viewport.SetSkeleton(skeleton.BindPoseWorld().Select(m => m.Translation).ToList(),
                 skeleton.Bones.Select(b => b.ParentIndex).ToList());
+        // A new character forms whole. After an outfit change only the pieces that changed do.
+        if (_vm?.Look.Preferences.RevealCharacters == true)
+            Viewport.PlayReveal(changedPiecesOnly: !frame);
     }
 
     private void OnModelCleared() => Viewport.Clear();

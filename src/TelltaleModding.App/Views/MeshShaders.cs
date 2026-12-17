@@ -172,6 +172,24 @@ internal static class MeshShaders
             return clamp((v - (0.5 - w)) / (2.0 * w), 0.0, 1.0);
         }
 
+        // Reveal: amount (1 = all shown), bottom, height, noise scale.
+        uniform vec4 uReveal;
+        float hash3(vec3 p)
+        {
+            p = fract(p * 0.3183099 + 0.1) * 17.0;
+            return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+        float noise3(vec3 x)
+        {
+            vec3 i = floor(x);
+            vec3 f = fract(x);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x),
+                           mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+                       mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x),
+                           mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+
         // Definitive Series ink: inked where the texture passes 0.5, with a one pixel edge.
         float inkCoverage(float v)
         {
@@ -180,6 +198,17 @@ internal static class MeshShaders
 
         void main()
         {
+            // Fills in from the feet up with a ragged, glowing edge.
+            float revealEdge = 0.0;
+            if (uReveal.x < 1.0)
+            {
+                float h = clamp((vWorld.y - uReveal.y) / uReveal.z, 0.0, 1.0);
+                float v = h * 0.75 + noise3(vWorld * uReveal.w) * 0.25;
+                float cut = uReveal.x * 1.08 - 0.04;
+                if (v > cut)
+                    discard;
+                revealEdge = 1.0 - smoothstep(0.0, 0.035, cut - v);
+            }
             vec4 texel = texture(uTex, vUv);
             float alpha = mix(1.0, texel.a, uHasTex);
             if (alpha < 0.04)
@@ -326,6 +355,7 @@ internal static class MeshShaders
             float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
             color = mix(vec3(luma), color, uGrade.x);
             color = (color - 0.5) * uGrade.y + 0.5;
+            color = mix(color, vec3(1.0, 0.55, 0.58), revealEdge);
             outColor = vec4(clamp(color, 0.0, 1.0), alpha);
             vec3 vn = length(vViewNormal) > 0.1 ? normalize(vViewNormal) : vec3(0.0, 0.0, 1.0);
             outNormal = vec4(vn * 0.5 + 0.5, alpha);
@@ -389,6 +419,58 @@ internal static class MeshShaders
         void main()
         {
             outColor = uColor;
+        }
+        """;
+
+    /// <summary>Reveal particles: glowing dots that fly in to their spot on the skinned surface.</summary>
+    public const string ParticleVertex = Skinning + """
+        in vec3 aPos;      // spot on the surface
+        in vec3 aNormal;   // offset it flies in from, or out to when scattering
+        in vec2 aUv;       // delay, size (negative when scattering)
+        uniform mat4 uMvp;
+        uniform vec4 uParticle;   // time, point size at distance 1, fade, travel time
+        out float vSettled;
+        out float vAlpha;
+        void main()
+        {
+            vec3 p = aPos;
+            vec3 n = vec3(0.0, 1.0, 0.0);
+            vec3 t = vec3(1.0, 0.0, 0.0);
+            skin(p, n, t);
+            bool scatter = aUv.y < 0.0;
+            float k = clamp((uParticle.x - aUv.x) / uParticle.w, 0.0, 1.0);
+            float e = 1.0 - pow(1.0 - k, 3.0);
+            // How far from the surface: swirls in, or drifts off faster and faster.
+            float away = scatter ? k * k : 1.0 - e;
+            vec3 off = aNormal * away;
+            float a = away * 2.2;
+            off.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * off.xz;
+            vec4 clip = uMvp * vec4(p + off, 1.0);
+            gl_Position = clip;
+            gl_PointSize = clamp(uParticle.y * abs(aUv.y) / max(clip.w, 1e-3), 1.5, 8.0);
+            vSettled = 1.0 - away;
+            // Dimmer on the surface, so layered parts like hair don't burn out to white.
+            vAlpha = scatter
+                ? 0.6 * clamp(uParticle.x * 8.0, 0.0, 1.0) * (1.0 - k)
+                : uParticle.z * clamp(uParticle.x * 4.0, 0.0, 1.0) * mix(0.6, 0.45, e);
+        }
+        """;
+
+    public const string ParticleFragment = """
+        in float vSettled;
+        in float vAlpha;
+        out vec4 outColor;
+        void main()
+        {
+            vec2 d = gl_PointCoord * 2.0 - 1.0;
+            float r = dot(d, d);
+            if (r > 1.0)
+                discard;
+            float core = exp(-r * 4.0);
+            // The app's accent red, a little lighter in the middle.
+            vec3 ember = vec3(0.94, 0.33, 0.36);
+            vec3 hot = vec3(1.0, 0.62, 0.64);
+            outColor = vec4(mix(ember, hot, core * (0.25 + 0.45 * vSettled)), core * vAlpha);
         }
         """;
 

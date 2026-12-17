@@ -1,6 +1,5 @@
 using System.Net;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -207,18 +206,79 @@ public sealed class UpdateChecker
     public static string DownloadUrl(ReleaseInfo release, string? suffix) =>
         PickAsset(release.Assets, suffix)?.DownloadUrl ?? release.PageUrl;
 
-    /// <summary>The start of the release notes as plain text, cut near <paramref name="maxLength"/>.</summary>
-    public static string SummarizeNotes(string notes, int maxLength = 600)
+    /// <summary>
+    /// Splits the release notes into sections by heading. A heading is a markdown heading
+    /// </summary>
+    public static IReadOnlyList<NoteSection> ParseNotes(string notes)
     {
-        var text = notes.Replace("\r\n", "\n").Replace('\r', '\n');
-        text = Regex.Replace(text, @"^\s{0,3}#{1,6}\s*", "", RegexOptions.Multiline);
-        text = text.Replace("**", "").Replace("__", "");
-        text = Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
-        if (text.Length <= maxLength)
-            return text;
-        var cut = text.LastIndexOfAny(new[] { ' ', '\n' }, maxLength);
-        if (cut < maxLength / 2)
-            cut = maxLength;
-        return new StringBuilder(text[..cut].TrimEnd()).Append('…').ToString();
+        var sections = new List<NoteSection>();
+        var title = "";
+        var lines = new List<NoteLine>();
+
+        void Flush()
+        {
+            if (lines.Count > 0)
+                sections.Add(new NoteSection(title, lines.ToList()));
+            lines.Clear();
+        }
+
+        foreach (var raw in notes.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            if (Regex.Match(raw, @"^\s{0,3}#{1,6}\s+(.+)$") is { Success: true } heading)
+            {
+                Flush();
+                title = Plain(heading.Groups[1].Value).TrimEnd(':', ' ');
+                continue;
+            }
+            if (Regex.Match(raw, @"^\s*\*\*([^*]+)\*\*:?\s*$") is { Success: true } bold)
+            {
+                Flush();
+                title = Plain(bold.Groups[1].Value).TrimEnd(':', ' ');
+                continue;
+            }
+
+            var kind = NoteKind.Text;
+            var body = raw.Trim();
+            if (Regex.Match(raw, @"^(\s*)[-*+]\s+(.*)$") is { Success: true } bullet)
+            {
+                kind = bullet.Groups[1].Length >= 2 ? NoteKind.SubBullet : NoteKind.Bullet;
+                body = bullet.Groups[2].Value;
+            }
+
+            var lead = Regex.Match(body, @"^\*\*(.+?)\*\*\s*(.*)$");
+            lines.Add(lead.Success
+                ? new NoteLine(kind, Plain(lead.Groups[1].Value), Plain(lead.Groups[2].Value))
+                : new NoteLine(kind, "", Plain(body)));
+        }
+        Flush();
+        return sections;
     }
+
+    private static string Plain(string text)
+    {
+        text = text.Replace("**", "").Replace("__", "");
+        text = Regex.Replace(text, @"`([^`\n]*)`", "$1");
+        text = Regex.Replace(text, @"\[([^\]\n]+)\]\([^)\s]+\)", "$1");
+        return text.Trim();
+    }
+}
+
+public enum NoteKind { Bullet, SubBullet, Text }
+
+/// <summary>One line of the release notes. <see cref="Lead"/> is the bold start, if any.</summary>
+public sealed record NoteLine(NoteKind Kind, string Lead, string Text)
+{
+    public string LeadText => Lead.Length > 0 && Text.Length > 0 ? Lead + " " : Lead;
+    public bool IsSub => Kind == NoteKind.SubBullet;
+    public bool IsText => Kind == NoteKind.Text;
+}
+
+/// <summary>A heading of the release notes and the lines under it.</summary>
+public sealed record NoteSection(string Title, IReadOnlyList<NoteLine> Lines)
+{
+    public int Count => Lines.Count(l => l.Kind == NoteKind.Bullet);
+    public bool HasTitle => Title.Length > 0;
+    public bool HasCount => Count > 0;
 }
